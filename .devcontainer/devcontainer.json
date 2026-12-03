@@ -1,9 +1,8 @@
 {
   "name": "AWS Terraform Dev Environment",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
-  "features": {
-    "ghcr.io/devcontainers/features/terraform:1": {},
-    "ghcr.io/devcontainers/features/aws-cli:1": {}
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
   },
   "customizations": {
     "vscode": {
@@ -15,5 +14,5 @@
       ]
     }
   },
-  "postCreateCommand": "terraform version && aws --version && python3 --version"
+  "postCreateCommand": "python3 --version && aws --version && terraform version"
 }
