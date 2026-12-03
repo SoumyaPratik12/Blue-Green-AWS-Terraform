@@ -1,0 +1,20 @@
+{
+  "name": "AWS Terraform Dev Environment",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/terraform:1": {},
+    "ghcr.io/devcontainers/features/aws-cli:1": {},
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "hashicorp.terraform",
+        "amazonwebservices.aws-toolkit-vscode",
+        "ms-python.python",
+        "eamodio.gitlens"
+      ]
+    }
+  },
+  "postCreateCommand": "terraform version && aws --version && python3 --version"
+}
