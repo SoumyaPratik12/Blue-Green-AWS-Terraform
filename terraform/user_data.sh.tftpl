@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euxo pipefail
+dnf install -y python3
+mkdir -p /opt/blue-green-app
+cat > /opt/blue-green-app/app.py <<'PY'
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+
+COLOR = os.environ["APP_COLOR"]
+VERSION = os.environ["APP_VERSION"]
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        payload = {"status": "healthy", "color": COLOR, "version": VERSION}
+        if self.path == "/health":
+            body = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        body = f"<html><body><h1>{COLOR.upper()}</h1><p>Version {VERSION}</p><a href='/health'>Health</a></body></html>".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(body)
+
+HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+PY
+cat > /etc/systemd/system/blue-green-app.service <<'SERVICE'
+[Unit]
+Description=Blue Green Demo Application
+After=network.target
+[Service]
+Type=simple
+WorkingDirectory=/opt/blue-green-app
+Environment=APP_COLOR=${app_color}
+Environment=APP_VERSION=${app_version}
+ExecStart=/usr/bin/python3 /opt/blue-green-app/app.py
+Restart=always
+[Install]
+WantedBy=multi-user.target
+SERVICE
+systemctl daemon-reload
+systemctl enable --now blue-green-app
