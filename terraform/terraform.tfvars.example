@@ -1,0 +1,8 @@
+aws_region        = "ap-south-1"
+project_name      = "blue-green-aws"
+environment       = "dev"
+instance_type     = "t3.micro"
+desired_capacity  = 1
+blue_app_version  = "1.0.0"
+green_app_version = "2.0.0"
+active_color      = "blue"
