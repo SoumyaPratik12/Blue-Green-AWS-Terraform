@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - "terraform/**"
+      - "scripts/**"
+      - ".github/workflows/deploy.yml"
+
+  pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "scripts/**"
       - ".github/workflows/deploy.yml"
 
   workflow_dispatch:
@@ -136,3 +144,6 @@ jobs:
 
       - name: Terraform apply
         run: terraform apply -auto-approve tfplan
+
+      - name: Validate deployment and automatically roll back on failure
+        run: bash ../scripts/validate-and-rollback.sh "${{ inputs.active_color }}"
