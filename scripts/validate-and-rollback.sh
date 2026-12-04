@@ -29,7 +29,7 @@ LOAD_BALANCER_ARN="$(aws elbv2 describe-load-balancers \
   --query 'LoadBalancers[0].LoadBalancerArn' --output text)"
 LISTENER_ARN="$(aws elbv2 describe-listeners \
   --load-balancer-arn "$LOAD_BALANCER_ARN" \
-  --query 'Listeners[?Port==\`80\`].ListenerArn | [0]' --output text)"
+  --query 'Listeners[0].ListenerArn' --output text)"
 
 if [[ -z "$LISTENER_ARN" || "$LISTENER_ARN" == "None" ]]; then
   echo "Could not find the HTTP listener for $LOAD_BALANCER_NAME" >&2
