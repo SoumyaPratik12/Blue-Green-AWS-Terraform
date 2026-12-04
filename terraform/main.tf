@@ -14,11 +14,11 @@ data "aws_ami" "al2023" {
   }
 }
 locals {
-  prefix = "${var.project_name}-${var.environment}"
-  azs    = slice(data.aws_availability_zones.available.names, 0, 2)
+  prefix           = "${var.project_name}-${var.environment}"
+  azs              = slice(data.aws_availability_zones.available.names, 0, 2)
   target_group_arn = var.active_color == "blue" ? aws_lb_target_group.blue.arn : aws_lb_target_group.green.arn
   environments = {
-    blue = { version = var.blue_app_version, target_group = aws_lb_target_group.blue.arn }
+    blue  = { version = var.blue_app_version, target_group = aws_lb_target_group.blue.arn }
     green = { version = var.green_app_version, target_group = aws_lb_target_group.green.arn }
   }
 }
@@ -26,7 +26,7 @@ resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags = { Name = "${local.prefix}-vpc" }
+  tags                 = { Name = "${local.prefix}-vpc" }
 }
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
@@ -38,7 +38,7 @@ resource "aws_subnet" "public" {
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index + 1)
   availability_zone       = local.azs[count.index]
   map_public_ip_on_launch = true
-  tags = { Name = "${local.prefix}-public-${count.index + 1}" }
+  tags                    = { Name = "${local.prefix}-public-${count.index + 1}" }
 }
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
@@ -91,9 +91,9 @@ resource "aws_iam_role" "ec2" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "ec2.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -111,7 +111,7 @@ resource "aws_lb" "app" {
   internal           = false
   security_groups    = [aws_security_group.alb.id]
   subnets            = aws_subnet.public[*].id
-  tags = { Name = "${local.prefix}-alb" }
+  tags               = { Name = "${local.prefix}-alb" }
 }
 resource "aws_lb_target_group" "blue" {
   name        = substr("${local.prefix}-blue-tg", 0, 32)
@@ -144,10 +144,10 @@ resource "aws_lb_target_group" "green" {
   }
 }
 resource "aws_launch_template" "app" {
-  for_each      = local.environments
-  name_prefix   = "${local.prefix}-${each.key}-"
-  image_id      = data.aws_ami.al2023.id
-  instance_type = var.instance_type
+  for_each               = local.environments
+  name_prefix            = "${local.prefix}-${each.key}-"
+  image_id               = data.aws_ami.al2023.id
+  instance_type          = var.instance_type
   vpc_security_group_ids = [aws_security_group.app.id]
   iam_instance_profile { name = aws_iam_instance_profile.ec2.name }
   metadata_options {
@@ -161,7 +161,7 @@ resource "aws_launch_template" "app" {
   }))
   tag_specifications {
     resource_type = "instance"
-    tags = { Name = "${local.prefix}-${each.key}" }
+    tags          = { Name = "${local.prefix}-${each.key}" }
   }
   lifecycle { create_before_destroy = true }
 }
