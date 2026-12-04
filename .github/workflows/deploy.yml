@@ -6,6 +6,7 @@ on:
     paths:
       - "terraform/**"
       - ".github/workflows/deploy.yml"
+
   workflow_dispatch:
     inputs:
       active_color:
@@ -19,6 +20,14 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: terraform-blue-green-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  TF_VERSION: 1.11.4
+
 jobs:
   validate:
     name: Validate Terraform
@@ -26,39 +35,104 @@ jobs:
     defaults:
       run:
         working-directory: terraform
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.11.4
+          terraform_version: ${{ env.TF_VERSION }}
+
       - name: Terraform format
         run: terraform fmt -check -recursive
+
       - name: Terraform init
         run: terraform init -backend=false
+
       - name: Terraform validate
         run: terraform validate
 
-  deploy:
-    name: Plan and apply selected color
+  plan:
+    name: Create Terraform Plan
     if: github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: ubuntu-latest
-    environment: production
+    environment: terraform-plan
+
     defaults:
       run:
         working-directory: terraform
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.11.4
-      - uses: aws-actions/configure-aws-credentials@v4
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_GITHUB_ACTIONS_ROLE_ARN }}
-          aws-region: ap-south-1
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
       - name: Terraform init
         run: terraform init
+
       - name: Terraform plan
-        run: terraform plan -var="active_color=${{ inputs.active_color }}" -out=tfplan
+        run: |
+          terraform plan \
+            -var="active_color=${{ inputs.active_color }}" \
+            -out=tfplan
+
+      - name: Upload Terraform plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: blue-green-tfplan
+          path: terraform/tfplan
+          retention-days: 1
+
+  apply:
+    name: Apply Approved Terraform Plan
+    if: github.event_name == 'workflow_dispatch'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ACTIONS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform init
+        run: terraform init
+
+      - name: Download Terraform plan
+        uses: actions/download-artifact@v4
+        with:
+          name: blue-green-tfplan
+          path: terraform
+
       - name: Terraform apply
         run: terraform apply -auto-approve tfplan
