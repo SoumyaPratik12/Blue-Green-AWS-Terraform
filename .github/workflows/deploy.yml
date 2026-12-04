@@ -8,6 +8,13 @@ on:
       - "scripts/**"
       - ".github/workflows/deploy.yml"
 
+  pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "scripts/**"
+      - ".github/workflows/deploy.yml"
+
   workflow_dispatch:
     inputs:
       active_color:
