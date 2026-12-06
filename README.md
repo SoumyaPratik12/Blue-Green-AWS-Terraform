@@ -98,10 +98,130 @@ Rollback to Blue:
 ## GitHub Actions using AWS OIDC
 
 1. In AWS IAM, create an OIDC identity provider for `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`, if one does not already exist.
-2. Create a role whose trust policy restricts the subject to `repo:SoumyaPratik12/Blue-Green-AWS-Terraform:ref:refs/heads/main`.
-3. Attach a least-privilege policy for the Terraform-managed VPC, EC2, ELB, Auto Scaling, IAM instance profile/role and S3 state/lockfile resources. Restrict `iam:PassRole` to this project's EC2 role.
+2. Create an IAM role with a trust policy restricted to this repository and the GitHub Environments used by the workflow. Include these subjects:
+
+   - `repo:SoumyaPratik12/Blue-Green-AWS-Terraform:environment:terraform-plan`
+   - `repo:SoumyaPratik12/Blue-Green-AWS-Terraform:environment:production`
+
+   Restrict the audience to `sts.amazonaws.com`. If using immutable repository subjects, configure the corresponding owner and repository IDs as well.
+3. Attach a least-privilege policy for the Terraform-managed VPC, EC2, ELB, Auto Scaling, IAM instance profile/role and S3 state/lockfile resources. Restrict `iam:PassRole` to this project's EC2 role. Scope EC2 and ELB actions to the project resources wherever the action supports resource-level permissions; use `Resource: "*"` only for actions that require it (often describe/list actions).
+
+   `ec2:RunInstances` needs separate review before narrowing: its authorization can involve the AMI, instance, subnet, network interface, volume, security group and other resources. Do not replace broad `RunInstances` resource patterns with only an instance ARN; verify the complete resource set and conditions required by the deployment flow. The deployment policy is managed in AWS and is not checked into this repository.
+
+   For the EC2 role and instance profile in `terraform/main.tf`, split their IAM permissions into these scoped statements. The ARNs use this repository's default account and resource names; update them if those values change. These statements reflect the AWS provider version locked in this repository. The role read path requires `iam:ListRolePolicies`, even though this configuration defines no inline role policies; role cleanup also calls `iam:ListInstanceProfilesForRole`.
+
+   ```json
+   {
+     "Sid": "ManageProjectEC2RoleLifecycle",
+     "Effect": "Allow",
+     "Action": [
+       "iam:CreateRole",
+       "iam:DeleteRole",
+       "iam:GetRole",
+       "iam:TagRole",
+       "iam:UntagRole",
+       "iam:ListRolePolicies",
+       "iam:ListInstanceProfilesForRole"
+     ],
+     "Resource": "arn:aws:iam::560324877984:role/blue-green-aws-dev-ec2-role"
+   }
+   ```
+   ```json
+   {
+     "Sid": "AttachOnlyApprovedEC2RolePolicy",
+     "Effect": "Allow",
+     "Action": [
+       "iam:AttachRolePolicy",
+       "iam:DetachRolePolicy"
+     ],
+     "Resource": "arn:aws:iam::560324877984:role/blue-green-aws-dev-ec2-role",
+     "Condition": {
+       "StringEquals": {
+         "iam:PolicyARN": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+       }
+     }
+   }
+   ```
+   ```json
+   {
+     "Sid": "ReadProjectEC2RolePolicyAttachments",
+     "Effect": "Allow",
+     "Action": "iam:ListAttachedRolePolicies",
+     "Resource": "arn:aws:iam::560324877984:role/blue-green-aws-dev-ec2-role"
+   }
+   ```
+   Keep `iam:ListAttachedRolePolicies` separate: AWS does not list `iam:PolicyARN` as a condition key for that action, so the attachment condition would prevent Terraform from reading the role's attachments.
+
+   ```json
+   {
+     "Sid": "ManageProjectEC2InstanceProfile",
+     "Effect": "Allow",
+     "Action": [
+       "iam:CreateInstanceProfile",
+       "iam:DeleteInstanceProfile",
+       "iam:GetInstanceProfile",
+       "iam:AddRoleToInstanceProfile",
+       "iam:RemoveRoleFromInstanceProfile",
+       "iam:TagInstanceProfile",
+       "iam:UntagInstanceProfile"
+     ],
+     "Resource": "arn:aws:iam::560324877984:instance-profile/blue-green-aws-dev-ec2-profile"
+   }
+   ```
+   `iam:AddRoleToInstanceProfile` also requires `iam:PassRole`:
+
+   ```json
+   {
+     "Sid": "PassProjectEC2RoleToEC2",
+     "Effect": "Allow",
+     "Action": "iam:PassRole",
+     "Resource": "arn:aws:iam::560324877984:role/blue-green-aws-dev-ec2-role",
+     "Condition": {
+       "StringEquals": {
+         "iam:PassedToService": "ec2.amazonaws.com"
+       }
+     }
+   }
+   ```
+   Remove `iam:UpdateAssumeRolePolicy` from the deployment role so trust-policy changes remain administrative. Terraform still creates the initial trust policy through `iam:CreateRole`; later trust-policy changes in Terraform will require a separately authorized administrative apply. This configuration has no inline role policies, so do not grant `iam:GetRolePolicy` unless that changes.
+
+   Keep the S3 backend permissions limited to the exact Terraform state bucket, state object and lock object. Add the following statements to the existing `BlueGreenTerraformDeployPolicy` for CloudWatch. The alarm and dashboard ARNs below match this repository's default account, region, project name and environment; update them if those values change. `DescribeAlarms` requires `"Resource": "*"`:
+
+   ```json
+   {
+     "Sid": "ProjectCloudWatchAlarmManagement",
+     "Effect": "Allow",
+     "Action": [
+       "cloudwatch:PutMetricAlarm",
+       "cloudwatch:DeleteAlarms",
+       "cloudwatch:ListTagsForResource",
+       "cloudwatch:TagResource"
+     ],
+     "Resource": "arn:aws:cloudwatch:ap-south-1:560324877984:alarm:blue-green-aws-dev-*"
+   }
+   ```
+   ```json
+   {
+     "Sid": "DescribeCloudWatchAlarms",
+     "Effect": "Allow",
+     "Action": "cloudwatch:DescribeAlarms",
+     "Resource": "*"
+   }
+   ```
+   ```json
+   {
+     "Sid": "CloudWatchDashboardManagement",
+     "Effect": "Allow",
+     "Action": [
+       "cloudwatch:GetDashboard",
+       "cloudwatch:PutDashboard",
+       "cloudwatch:DeleteDashboards"
+     ],
+     "Resource": "arn:aws:cloudwatch::560324877984:dashboard/blue-green-aws-dev-dashboard"
+   }
+   ```
 4. In GitHub repository **Settings → Secrets and variables → Actions**, add `AWS_GITHUB_ACTIONS_ROLE_ARN` with the role ARN.
-5. Create a GitHub Environment named `production`; configure required reviewers if you want approval before deployment.
+5. Create two GitHub Environments: `terraform-plan` and `production`. Restrict deployment branches to `main`. Configure required reviewers for `production` to retain deployment approval.
 6. Pushes run formatting and validation. To switch traffic, open **Actions → Terraform Blue-Green → Run workflow**, select Blue or Green, and run it.
 
 The workflow uses OIDC, not long-lived AWS access keys. It expects the configured S3 backend to be committed in `terraform/backend.tf`.
