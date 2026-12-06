@@ -70,12 +70,12 @@ resource "aws_cloudwatch_dashboard" "blue_green" {
         width  = 12
         height = 6
         properties = {
-          title   = "Load balancer HTTP 5xx responses"
-          view    = "timeSeries"
-          region  = var.aws_region
-          period  = 60
-          stat    = "Sum"
-          yAxis   = { left = { min = 0 } }
+          title  = "Load balancer HTTP 5xx responses"
+          view   = "timeSeries"
+          region = var.aws_region
+          period = 60
+          stat   = "Sum"
+          yAxis  = { left = { min = 0 } }
           metrics = [
             ["AWS/ApplicationELB", "HTTPCode_ELB_5XX_Count", "LoadBalancer", aws_lb.app.arn_suffix]
           ]
@@ -88,12 +88,12 @@ resource "aws_cloudwatch_dashboard" "blue_green" {
         width  = 12
         height = 6
         properties = {
-          title   = "Application load balancer request count"
-          view    = "timeSeries"
-          region  = var.aws_region
-          period  = 60
-          stat    = "Sum"
-          yAxis   = { left = { min = 0 } }
+          title  = "Application load balancer request count"
+          view   = "timeSeries"
+          region = var.aws_region
+          period = 60
+          stat   = "Sum"
+          yAxis  = { left = { min = 0 } }
           metrics = [
             ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", aws_lb.app.arn_suffix]
           ]
